@@ -120,14 +120,113 @@ function eventPresentation(event, player) {
   return { label: "LANCE", icon: "•", tone: "neutral", detail: "" };
 }
 
+const labelMeasureCache = new Map();
+let labelMeasureContext = null;
+
+function playerRadarLabel(player) {
+  const parts = String(player.name || '').trim().split(/\s+/).filter(Boolean);
+  const initials = parts.slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  return `${initials || '—'} · ${parts.at(-1) || '—'}`;
+}
+
+function radarLabelWidth(text) {
+  if (labelMeasureCache.has(text)) return labelMeasureCache.get(text);
+  if (!labelMeasureContext) {
+    const canvas = globalThis.document?.createElement('canvas');
+    labelMeasureContext = canvas?.getContext('2d') || null;
+    if (labelMeasureContext) labelMeasureContext.font = '850 32px system-ui';
+  }
+  const width = Math.ceil((labelMeasureContext?.measureText(text).width ?? text.length * 18) + 20);
+  labelMeasureCache.set(text, width);
+  return width;
+}
+
+function rectanglesOverlap(a, b, gap = 5) {
+  return a.left < b.right + gap && a.right + gap > b.left && a.top < b.bottom + gap && a.bottom + gap > b.top;
+}
+
+function layoutPlayerLabels(players, positions, focusId, ballOwnerId) {
+  const onField = players.filter(player => player.onField && !player.discipline.sentOff);
+  const anchors = onField.map(player => ({
+    player,
+    point: positions.get(player.id) || { x: player.x * 10, y: player.y * 5.6 },
+    text: playerRadarLabel(player)
+  }));
+  anchors.sort((a, b) => {
+    const aPriority = a.player.id === focusId || a.player.id === ballOwnerId ? 0 : 1;
+    const bPriority = b.player.id === focusId || b.player.id === ballOwnerId ? 0 : 1;
+    return aPriority - bPriority || a.point.y - b.point.y || a.point.x - b.point.x || a.player.id.localeCompare(b.player.id);
+  });
+  const placed = [];
+  const tokenBoxes = anchors.map(anchor => ({
+    id: anchor.player.id,
+    left: anchor.point.x - 19, right: anchor.point.x + 19,
+    top: anchor.point.y - 19, bottom: anchor.point.y + 19
+  }));
+  const dxs = [0, -24, 24, -48, 48, -72, 72, -96, 96, -120, 120, -144, 144, -168, 168, -192, 192];
+  const dys = [34, -28, 58, -52, 82, -76, 106, -100, 130, -124, 154, -148, 178, -172];
+  for (const anchor of anchors) {
+    const width = radarLabelWidth(anchor.text);
+    const candidates = [];
+    for (const dy of dys) for (const dx of dxs) {
+      const centerX = Math.max(12 + width / 2, Math.min(988 - width / 2, anchor.point.x + dx));
+      const baseline = Math.max(36, Math.min(520, anchor.point.y + dy));
+      const box = { left: centerX - width / 2, right: centerX + width / 2, top: baseline - 31, bottom: baseline + 5 };
+      const score = Math.abs(dx) * 0.65 + Math.abs(dy - 34) + (baseline < 34 || baseline > 525 ? 10 : 0);
+      candidates.push({ centerX, baseline, box, score });
+    }
+    candidates.sort((a, b) => a.score - b.score);
+    const ownTokensExcluded = tokenBoxes.filter(box => box.id !== anchor.player.id);
+    let chosen = candidates.find(candidate =>
+      !placed.some(other => rectanglesOverlap(candidate.box, other.box, 8)) &&
+      !ownTokensExcluded.some(tokenBox => rectanglesOverlap(candidate.box, tokenBox, 3))
+    );
+    if (!chosen) chosen = candidates.find(candidate => !placed.some(other => rectanglesOverlap(candidate.box, other.box, 8)));
+    if (!chosen) {
+      const widthStep = Math.max(105, Math.min(155, width + 18));
+      const fallback = [];
+      for (let row = 0; row < 22; row++) for (let col = 0; col < 10; col++) {
+        const centerX = Math.max(12 + width / 2, Math.min(988 - width / 2, 52 + col * 100));
+        const baseline = 36 + row * 24;
+        if (baseline > 542) continue;
+        const box = { left: centerX - width / 2, right: centerX + width / 2, top: baseline - 31, bottom: baseline + 5 };
+        fallback.push({ centerX, baseline, box, score: Math.abs(centerX - anchor.point.x) + Math.abs(baseline - anchor.point.y) + (col * widthStep * 0) });
+      }
+      fallback.sort((a, b) => a.score - b.score);
+      chosen = fallback.find(candidate => !placed.some(other => rectanglesOverlap(candidate.box, other.box, 8))) || candidates[0];
+    }
+    const result = { x: chosen.centerX, y: chosen.baseline, box: chosen.box };
+    placed.push(result);
+    anchor.layout = result;
+  }
+  return new Map(anchors.map(anchor => [anchor.player.id, anchor.layout]));
+}
+
+function patchPlayerLabels(root, state, positions, focusId) {
+  const layout = layoutPlayerLabels(state.players, positions, focusId, state.ball.ownerId);
+  for (const player of state.players) {
+    if (!player.onField || player.discipline.sentOff) continue;
+    const label = root.querySelector(`[data-player-label="${CSS.escape(player.id)}"]`);
+    if (!label) continue;
+    const point = positions.get(player.id) || { x: player.x * 10, y: player.y * 5.6 };
+    const placed = layout.get(player.id);
+    if (!placed) continue;
+    label.setAttribute('x', String(Math.round((placed.x - point.x) * 10) / 10));
+    label.setAttribute('y', String(Math.round((placed.y - point.y) * 10) / 10));
+  }
+}
+
 function renderPitch(state, positions, focusId) {
   const pitchId = `lmr-grass-${Math.random().toString(36).slice(2, 8)}`;
+  const labelLayouts = layoutPlayerLabels(state.players, positions, focusId, state.ball.ownerId);
   const tokens = state.players.filter(player => player.onField && !player.discipline.sentOff).map(player => {
     const point = positions.get(player.id) || { x: player.x * 10, y: player.y * 5.6 };
     const home = player.team === "home", selected = player.id === focusId || player.id === state.ball.ownerId;
-    const initials = player.name.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
     const yellow = Number(player.discipline.yellowCardsThisMatch || 0) > 0;
-    return `<g class="lmr-token ${home ? "is-home" : "is-away"} ${selected ? "is-selected" : ""}" data-player-token="${escapeHTML(player.id)}" transform="translate(${point.x} ${point.y})" role="button" tabindex="0" aria-label="${escapeHTML(player.name)}, camisa ${escapeHTML(player.number)}, ${home ? "mandante" : "visitante"}${yellow ? ", cartão amarelo" : ""}"><circle class="lmr-token__halo" r="20"></circle><circle class="lmr-token__body" r="14"></circle><text class="lmr-token__number" text-anchor="middle" y="4">${escapeHTML(player.number)}</text>${yellow ? `<rect class="lmr-token__card lmr-token__card--yellow" x="10" y="-19" width="8" height="12" rx="1.5"></rect>` : ""}<text class="lmr-token__name" text-anchor="middle" y="27">${escapeHTML(initials)} · ${escapeHTML(player.name.split(/\s+/).slice(-1)[0])}</text></g>`;
+    const labelLayout = labelLayouts.get(player.id) || { x: point.x, y: point.y + 34 };
+    const labelX = Math.round((labelLayout.x - point.x) * 10) / 10;
+    const labelY = Math.round((labelLayout.y - point.y) * 10) / 10;
+    return `<g class="lmr-token ${home ? "is-home" : "is-away"} ${selected ? "is-selected" : ""}" data-player-token="${escapeHTML(player.id)}" transform="translate(${point.x} ${point.y})" role="button" tabindex="0" aria-label="${escapeHTML(player.name)}, camisa ${escapeHTML(player.number)}, ${home ? "mandante" : "visitante"}${yellow ? ", cartão amarelo" : ""}"><circle class="lmr-token__halo" r="20"></circle><circle class="lmr-token__body" r="14"></circle><text class="lmr-token__number" text-anchor="middle" y="4">${escapeHTML(player.number)}</text>${yellow ? `<rect class="lmr-token__card lmr-token__card--yellow" x="10" y="-19" width="8" height="12" rx="1.5"></rect>` : ""}<text class="lmr-token__name" data-player-label="${escapeHTML(player.id)}" text-anchor="middle" x="${labelX}" y="${labelY}">${escapeHTML(playerRadarLabel(player))}</text></g>`;
   }).join("");
   const ball = positions.get("__ball") || { x: state.ball.x * 10, y: state.ball.y * 5.6 };
   return `<svg class="lmr-pitch" viewBox="0 0 1000 560" preserveAspectRatio="none" role="img" aria-label="Radar tático da partida"><defs><linearGradient id="${pitchId}" x1="0" x2="1"><stop offset="0" stop-color="#0c583d"/><stop offset=".52" stop-color="#0b6843"/><stop offset="1" stop-color="#0a563c"/></linearGradient><radialGradient id="lmr-glow" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#b6f875" stop-opacity=".16"/><stop offset="1" stop-color="#b6f875" stop-opacity="0"/></radialGradient></defs><rect x="0" y="0" width="1000" height="560" rx="16" fill="url(#${pitchId})"/><g class="lmr-grass-stripes">${[0,1,2,3,4,5,6,7,8,9].map(i => `<rect x="${i * 100}" y="0" width="50" height="560" fill="${i % 2 ? "#fff" : "#000"}" opacity="${i % 2 ? ".025" : ".04"}"/>`).join("")}</g><rect x="0" y="0" width="1000" height="560" rx="16" fill="url(#lmr-glow)"/><g class="lmr-field-lines"><rect x="22" y="22" width="956" height="516" rx="3"/><line x1="500" y1="22" x2="500" y2="538"/><circle cx="500" cy="280" r="82"/><circle class="lmr-center-dot" cx="500" cy="280" r="3"/><rect x="22" y="164" width="133" height="232"/><rect x="22" y="213" width="55" height="134"/><path d="M155 225 A55 55 0 0 1 155 335"/><rect x="845" y="164" width="133" height="232"/><rect x="923" y="213" width="55" height="134"/><path d="M845 225 A55 55 0 0 0 845 335"/><circle cx="106" cy="280" r="3"/><circle cx="894" cy="280" r="3"/><path d="M22 228h-13v104h13M978 228h13v104h-13"/></g><g class="lmr-player-layer">${tokens}</g><g class="lmr-ball" data-ball transform="translate(${ball.x} ${ball.y})"><circle class="lmr-ball__glow" r="13"/><circle class="lmr-ball__body" r="6"/><path d="m-2 -2 4 0 2 3-2 3h-4l-2-3z"/></g></svg>`;
@@ -194,12 +293,12 @@ function renderShell(state, positions, focusId, paused, userTeamSide = "home", s
   const label = state.match.finished ? "FIM DE JOGO" : state.match.phase === "halftime" ? "INTERVALO" : paused ? "PAUSADO" : "AO VIVO";
   const clock = minuteLabel(state.match);
   const homeAttacksRight = userTeamSide !== "away";
-  return `<section class="lmr-shell" aria-label="Partida ao vivo"><header class="lmr-scorebar"><div class="lmr-match-meta"><span class="lmr-live-pill ${state.match.finished ? "is-finished" : paused ? "is-paused" : ""}"><i></i>${label}</span><span class="lmr-competition">BRASILEIRÃO <i>·</i> RODADA ${escapeHTML(state.match.round)}</span></div><div class="lmr-scoreline"><div class="lmr-team lmr-team--home"><span class="lmr-crest lmr-crest--home">${escapeHTML(state.match.homeShort.slice(0, 3).toUpperCase())}</span><b>${escapeHTML(state.match.homeName)}</b></div><div class="lmr-score"><strong data-score-home>${escapeHTML(state.match.homeScore)}</strong><span>:</span><strong data-score-away>${escapeHTML(state.match.awayScore)}</strong><small data-minute-label>${escapeHTML(clock)}</small></div><div class="lmr-team lmr-team--away"><b>${escapeHTML(state.match.awayName)}</b><span class="lmr-crest lmr-crest--away">${escapeHTML(state.match.awayShort.slice(0, 3).toUpperCase())}</span></div></div><div class="lmr-scorebar__right"><span class="lmr-stadium">⌖ ${escapeHTML(state.match.venue || "Estádio não informado")}</span><span class="lmr-formation">${escapeHTML(state.match.formation)} <i>·</i> ${escapeHTML(state.match.style)}</span></div></header>
-    <div class="lmr-match-layout"><div class="lmr-pitch-card"><div class="lmr-pitch-top"><span><i></i> RADAR TÁTICO</span><span>TOQUE EM UM JOGADOR PARA VER O CARD</span></div><div class="lmr-pitch-wrap">${renderPitch(state, positions, focusId)}<span class="lmr-pitch-direction lmr-pitch-direction--home">ATAQUE <b>${homeAttacksRight ? "→" : "←"}</b></span><span class="lmr-pitch-direction lmr-pitch-direction--away"><b>${homeAttacksRight ? "←" : "→"}</b> ATAQUE</span></div><div class="lmr-pitch-legend"><span><i class="is-home"></i>${escapeHTML(state.match.homeShort)}</span><span><i class="is-away"></i>${escapeHTML(state.match.awayShort)}</span><span><i class="is-ball"></i>BOLA</span><span class="lmr-legend-live"><i></i>${paused ? "MOVIMENTO PAUSADO" : `SIMULAÇÃO ${state.match.speed}×`}</span></div></div>
-      <aside class="lmr-sidebar" aria-label="Destaques e eventos da partida"><article class="lmr-player-card"><div class="lmr-player-card__aura"></div><div class="lmr-player-card__identity"><div class="lmr-player-card__number">${escapeHTML(focus?.number || "—")}</div><div><span>JOGADOR EM FOCO</span><strong>${escapeHTML(focus?.name || "Escalação não conectada")}</strong><small>${escapeHTML(focus?.role || "O jogo ainda não enviou os titulares desta partida")}</small></div></div><div class="lmr-player-card__footer"><span>${escapeHTML(focus ? playerAvailabilityLabel(focus, state.match.nextMatch) : "Sem escalação da partida")}</span><div class="lmr-energy"><i style="--energy:${clamp(focus?.fitness ?? 82, 0, 100)}%"></i></div></div><span class="lmr-card-shine"></span></article>
-        <div class="lmr-sidebar-heading"><div><span class="lmr-sidebar-kicker">CENTRAL DA PARTIDA</span><strong>Lances recentes</strong></div><span class="lmr-event-count">${String(state.events.length).padStart(2, "0")}</span></div><div class="lmr-event-feed" aria-live="polite">${events.length ? events.map(event => eventMarkup(event, state)).join("") : `<div class="lmr-empty-events"><span>◉</span><b>O jogo começou</b><small>Os principais lances aparecem aqui.</small></div>`}</div>
+  return `<section class="lmr-shell" aria-label="Partida ao vivo"><header class="lmr-scorebar"><div class="lmr-match-meta"><span class="lmr-live-pill ${state.match.finished ? "is-finished" : paused ? "is-paused" : ""}"><i></i>${label}</span><span class="lmr-competition">BRASILEIRÃO <i>·</i> RODADA ${escapeHTML(state.match.round)}</span></div><div class="lmr-scoreline"><div class="lmr-team lmr-team--home"><span class="lmr-crest lmr-crest--home">${escapeHTML(state.match.homeShort.slice(0, 3).toUpperCase())}</span><b>${escapeHTML(state.match.homeName)}</b></div><div class="lmr-score"><strong data-score-home>${escapeHTML(state.match.homeScore)}</strong><span>:</span><strong data-score-away>${escapeHTML(state.match.awayScore)}</strong><small data-minute-label>${escapeHTML(clock)}</small></div><div class="lmr-team lmr-team--away"><b>${escapeHTML(state.match.awayName)}</b><span class="lmr-crest lmr-crest--away">${escapeHTML(state.match.awayShort.slice(0, 3).toUpperCase())}</span></div></div><div class="lmr-scorebar__right">${state.match.venue ? `<span class="lmr-stadium">⌖ ${escapeHTML(state.match.venue)}</span>` : ""}<span class="lmr-formation">${escapeHTML(state.match.formation)} <i>·</i> ${escapeHTML(state.match.style)}</span></div></header>
+    <div class="lmr-match-layout"><div class="lmr-pitch-card"><div class="lmr-pitch-wrap">${renderPitch(state, positions, focusId)}<span class="lmr-pitch-direction lmr-pitch-direction--home">ATAQUE <b>${homeAttacksRight ? "→" : "←"}</b></span><span class="lmr-pitch-direction lmr-pitch-direction--away"><b>${homeAttacksRight ? "←" : "→"}</b> ATAQUE</span></div><div class="lmr-pitch-legend"><span><i class="is-home"></i>${escapeHTML(state.match.homeShort)}</span><span><i class="is-away"></i>${escapeHTML(state.match.awayShort)}</span><span><i class="is-ball"></i>BOLA</span><span class="lmr-legend-live"><i></i>${paused ? "PAUSADO" : `${state.match.speed}×`}</span></div></div>
+      <aside class="lmr-sidebar" aria-label="Destaques e eventos da partida"><article class="lmr-player-card"><div class="lmr-player-card__aura"></div><div class="lmr-player-card__identity"><div class="lmr-player-card__number">${escapeHTML(focus?.number || "—")}</div><div><span>JOGADOR EM FOCO</span><strong>${escapeHTML(focus?.name || "Escalação não conectada")}</strong><small>${escapeHTML(focus?.role || "—")}</small></div></div><div class="lmr-player-card__footer"><span>${escapeHTML(focus ? playerAvailabilityLabel(focus, state.match.nextMatch) : "—")}</span><div class="lmr-energy"><i style="--energy:${clamp(focus?.fitness ?? 82, 0, 100)}%"></i></div></div><span class="lmr-card-shine"></span></article>
+        <div class="lmr-sidebar-heading"><div><span class="lmr-sidebar-kicker">CENTRAL DA PARTIDA</span><strong>Lances recentes</strong></div><span class="lmr-event-count">${String(state.events.length).padStart(2, "0")}</span></div><div class="lmr-event-feed" aria-live="polite">${events.length ? events.map(event => eventMarkup(event, state)).join("") : `<div class="lmr-empty-events"><b>Sem lances</b></div>`}</div>
         <div class="lmr-discipline-heading"><span>DISCIPLINA</span><small>${discipline.length} registro${discipline.length === 1 ? "" : "s"}</small></div><div class="lmr-discipline-list">${discipline.length ? discipline.slice(0, 2).map(entry => `<button type="button" class="lmr-discipline-card lmr-discipline-card--${entry.presentation.tone}" data-focus-player="${escapeHTML(entry.playerId || "")}" aria-label="${escapeHTML(entry.presentation.label)}: ${escapeHTML(entry.playerName)}"><span class="lmr-discipline-mark">${escapeHTML(entry.presentation.icon)}</span><span><b>${escapeHTML(entry.presentation.label)}</b><small>${escapeHTML(entry.playerName)} · ${entry.presentation.tone === "suspension" ? "PRÓXIMA PARTIDA" : escapeHTML(minuteLabel(state.match, entry.minute, entry.addedMinutes))}</small></span><i>›</i></button>`).join("") : `<div class="lmr-discipline-empty">Sem cartões registrados</div>`}</div></aside></div>
-    <footer class="lmr-transport"><div class="lmr-transport-status"><span class="lmr-status-dot ${paused ? "is-paused" : ""}"></span><span>${state.match.finished ? "Partida encerrada" : paused ? `Pausado${state.match.pauseReason ? ` · ${escapeHTML(state.match.pauseReason)}` : ""}` : `Simulação automática · ${state.match.speed}×`}</span></div>${subStatus.notice ? `<span class="lmr-substitution-note" role="status" title="${escapeHTML(subStatus.notice)}">${escapeHTML(subStatus.notice)}</span>` : ""}<div class="lmr-transport-actions"><button type="button" class="lmr-button lmr-button--quiet" data-action="toggle-pause" ${state.match.finished ? "disabled" : ""}><span>${paused ? "▶" : "Ⅱ"}</span>${paused ? "Retomar" : "Pausar"}</button><button type="button" class="lmr-button lmr-button--quiet" data-action="toggle-speed" ${state.match.finished || paused ? "disabled" : ""}><span>◴</span> Velocidade <b>${state.match.speed}×</b></button><button type="button" class="lmr-button lmr-button--primary" data-action="substitute" aria-label="${subStatus.canSubstitute ? "Abrir substituições" : "Substituições indisponíveis"}" title="${escapeHTML(subStatus.notice || "Substituições indisponíveis")}" ${subStatus.canSubstitute ? "" : "disabled"}><span>↔</span> Substituir <small>${subStatus.used}/${subStatus.max}</small></button></div></footer>
+    <footer class="lmr-transport"><div class="lmr-transport-status"><span class="lmr-status-dot ${paused ? "is-paused" : ""}"></span><span>${state.match.finished ? "FIM DE JOGO" : paused ? "PAUSADO" : `AO VIVO · ${state.match.speed}×`}</span></div><div class="lmr-transport-actions"><button type="button" class="lmr-button lmr-button--quiet" data-action="toggle-pause" ${state.match.finished ? "disabled" : ""}><span>${paused ? "▶" : "Ⅱ"}</span>${paused ? "Retomar" : "Pausar"}</button><button type="button" class="lmr-button lmr-button--quiet" data-action="toggle-speed" ${state.match.finished || paused ? "disabled" : ""}><span>◴</span> Velocidade <b>${state.match.speed}×</b></button><button type="button" class="lmr-button lmr-button--primary" data-action="substitute" aria-label="Substituir" ${subStatus.canSubstitute ? "" : "disabled"}><span>↔</span> Substituir <small>${subStatus.used}/${subStatus.max}</small></button></div></footer>
     <div class="lmr-modal-wrap" data-modal-wrap hidden><section class="lmr-sub-modal" role="dialog" aria-modal="true" aria-labelledby="lmr-sub-title"><header><div><span class="lmr-sidebar-kicker">GESTÃO DE JOGO · <span data-minute-label>${escapeHTML(clock)}</span></span><h2 id="lmr-sub-title">Preparar substituição</h2><p>A partida fica pausada enquanto você escolhe a troca.</p></div><button type="button" class="lmr-modal-close" data-action="close-sub" aria-label="Fechar">×</button></header><div class="lmr-sub-columns"><div><span class="lmr-sub-label">SAI DE CAMPO</span><div class="lmr-sub-options" data-sub-out></div></div><div class="lmr-sub-arrow">→</div><div><span class="lmr-sub-label">ENTRA EM CAMPO</span><div class="lmr-sub-options" data-sub-in></div></div></div><div class="lmr-sub-feedback" data-sub-feedback aria-live="polite">Escolha quem sai para ver opções compatíveis.</div><footer><button type="button" class="lmr-button lmr-button--quiet" data-action="close-sub">Cancelar</button><button type="button" class="lmr-button lmr-button--primary" data-action="confirm-sub" disabled>Confirmar troca <span>↗</span></button></footer></section></div><div class="lmr-live-toast" data-toast role="status" aria-live="polite"></div></section>`;
 }
 
@@ -274,6 +373,7 @@ export function mountLiveMatchRadar(target, options = {}) {
       const token = root.querySelector(`[data-player-token="${CSS.escape(player.id)}"]`);
       if (token) token.setAttribute("transform", `translate(${nextX} ${nextY})`);
     });
+    patchPlayerLabels(root, state, positions, focusId);
     const ball = positions.get("__ball") || { x: state.ball.x * 10, y: state.ball.y * 5.6 };
     const owner = state.players.find(player => player.id === state.ball.ownerId && player.onField);
     const from = owner ? positions.get(owner.id) || ball : { x: clamp(ball.x + (Math.random() - .5) * 80, 60, 940), y: clamp(ball.y + (Math.random() - .5) * 54, 50, 510) };
@@ -355,21 +455,11 @@ export function mountLiveMatchRadar(target, options = {}) {
     const button = root.querySelector('[data-action="substitute"]');
     if (!button) return;
     button.disabled = !status.canSubstitute;
-    button.setAttribute("aria-label", status.canSubstitute ? "Abrir substituições" : "Substituições indisponíveis");
-    button.title = status.notice || (status.canSubstitute ? "Abrir substituições" : "Substituições indisponíveis");
+    button.setAttribute("aria-label", "Substituir");
+    button.removeAttribute("title");
     const counter = button.querySelector("small");
     if (counter) counter.textContent = `${status.used}/${status.max}`;
-    const actions = root.querySelector(".lmr-transport-actions");
-    let note = root.querySelector(".lmr-substitution-note");
-    if (status.notice) {
-      if (!note && actions?.parentElement) {
-        note = document.createElement("span");
-        note.className = "lmr-substitution-note";
-        note.setAttribute("role", "status");
-        actions.parentElement.insertBefore(note, actions);
-      }
-      if (note) { note.textContent = status.notice; note.title = status.notice; }
-    } else note?.remove();
+    root.querySelector(".lmr-substitution-note")?.remove();
   }
   function patchScore() {
     const home = root.querySelector("[data-score-home]"), away = root.querySelector("[data-score-away]");
