@@ -1,45 +1,5 @@
-const DEFAULT_CARDS = [
-  {
-    id: "caio-monteiro", kind: "player", tone: "mint", name: "Caio Monteiro", role: "Ponta-direita", number: "11", rating: 88, age: 24,
-    nationality: "BRA", club: "Aurora FC", value: "R$ 92 mi", status: "Em grande fase", traits: ["Capitão", "Pé direito"],
-    stats: [{ label: "RIT", value: 94 }, { label: "FIN", value: 86 }, { label: "PAS", value: 82 }], detail: "Acelera o jogo pelos lados e ataca o espaço com muita agressividade."
-  },
-  {
-    id: "enzo-barros", kind: "player", tone: "blue", name: "Enzo Barros", role: "Meio-campista", number: "8", rating: 85, age: 22,
-    nationality: "BRA", club: "Aurora FC", value: "R$ 68 mi", status: "Titular", traits: ["Visão de jogo", "Resistente"],
-    stats: [{ label: "PAS", value: 91 }, { label: "CON", value: 87 }, { label: "DEF", value: 75 }], detail: "Organiza a saída de bola, encontra passes verticais e cobre muito campo."
-  },
-  {
-    id: "ravi-nascimento", kind: "player", tone: "gold", name: "Ravi Nascimento", role: "Centroavante", number: "9", rating: 91, age: 26,
-    nationality: "BRA", club: "Aurora FC", value: "R$ 124 mi", status: "Artilheiro", traits: ["Finalizador", "Jogo aéreo"],
-    stats: [{ label: "FIN", value: 93 }, { label: "FIS", value: 89 }, { label: "RIT", value: 84 }], detail: "Referência no ataque, protege a bola e decide partidas dentro da área."
-  },
-  {
-    id: "leo-amaral", kind: "staff", tone: "violet", name: "Leonardo Amaral", role: "Técnico principal", number: "HC", rating: 89, age: 42,
-    nationality: "BRA", club: "Aurora FC", value: "4-3-3", status: "Confiança alta", traits: ["Pressão alta", "Jogo apoiado"],
-    stats: [{ label: "TÁT", value: 91 }, { label: "DES", value: 86 }, { label: "LID", value: 90 }], detail: "Prefere linhas compactas, pressão após a perda e construção curta desde a defesa."
-  },
-  {
-    id: "aurora-x-litoranea", kind: "match", tone: "mint", name: "Aurora FC × Litorânea", role: "Liga Nacional · Rodada 12", number: "12", rating: null, age: null,
-    homeBadge: "A", awayBadge: "L", nationality: "DOMINGO · 19:30", club: "Estádio Aurora", value: "Próxima partida", status: "Em 2 dias", traits: ["Casa", "Transmissão ao vivo"],
-    stats: [{ label: "VITÓRIAS", value: "7" }, { label: "EMPATES", value: "3" }, { label: "DERROTAS", value: "1" }], detail: "A Litorânea joga com bloco baixo e transições rápidas. Prepare a escalação e reveja as bolas paradas."
-  },
-  {
-    id: "lucca-ferri", kind: "transfer", tone: "coral", name: "Lucca Ferri", role: "Volante · 21 anos", number: "+", rating: 82, age: 21,
-    nationality: "ITA", club: "Proposta recebida", value: "R$ 54 mi", status: "Analisar", traits: ["Passe longo", "Marcação"],
-    stats: [{ label: "PAS", value: 84 }, { label: "DEF", value: 86 }, { label: "FIS", value: 80 }], detail: "Jovem volante com boa leitura defensiva. O clube pede uma resposta até o fim da janela."
-  },
-  {
-    id: "davi-luz", kind: "player", tone: "coral", name: "Davi Luz", role: "Goleiro", number: "1", rating: 84, age: 28,
-    nationality: "BRA", club: "Aurora FC", value: "R$ 41 mi", status: "Disponível", traits: ["Reflexos", "Líder"],
-    stats: [{ label: "REF", value: 90 }, { label: "POS", value: 83 }, { label: "JDE", value: 81 }], detail: "Goleiro experiente, rápido nas saídas e seguro em finalizações de curta distância."
-  },
-  {
-    id: "noah-mendes", kind: "player", tone: "blue", name: "Noah Mendes", role: "Zagueiro", number: "4", rating: 86, age: 25,
-    nationality: "BRA", club: "Aurora FC", value: "R$ 73 mi", status: "Titular", traits: ["Forte no alto", "Antecipação"],
-    stats: [{ label: "DEF", value: 89 }, { label: "FIS", value: 88 }, { label: "PAS", value: 76 }], detail: "Zagueiro dominante no jogo aéreo e com bom tempo de antecipação."
-  }
-];
+// Sem elenco de exemplo: o componente só exibe os dados recebidos pelo chamador.
+const DEFAULT_CARDS = [];
 
 const FILTERS = [
   ["all", "Todos"], ["player", "Elenco"], ["staff", "Comissão"], ["match", "Partidas"], ["transfer", "Mercado"]
@@ -50,6 +10,45 @@ const ACTION_NAMES = { player: "open-profile", staff: "open-staff", match: "prep
 const TONES = new Set(["mint", "blue", "gold", "violet", "coral"]);
 
 const escapeHTML = (value = "") => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+const safeHttpsUrl = value => typeof value === "string" && /^https:\/\//i.test(value) ? value : "";
+
+function teamRosterToCards(team) {
+  if (!team || !Array.isArray(team.roster)) return [];
+  const club = team.shortName || team.name || "";
+  const crestUrl = safeHttpsUrl(team.crestUrl || team.crest?.url);
+  const positionTone = { G: "blue", D: "mint", M: "violet", A: "gold" };
+  return team.roster.filter(player => typeof player?.name === "string" && player.name.trim()).map((player, index) => {
+    const hasLicense = Boolean(player.photoLicense && player.photoCredit && safeHttpsUrl(player.photoSource));
+    const rightsNote = `${player.photoLicense || ""} ${player.photoCredit || ""}`.toLowerCase();
+    const photoAllowed = hasLicense && !rightsNote.includes("direitos de personalidade") && !rightsNote.includes("rights of personality");
+    const facts = [player.position, player.age ? `${player.age} anos` : "", player.shirtNumber ? `camisa ${player.shirtNumber}` : "", player.nationality ? `nacionalidade ${player.nationality}` : ""].filter(Boolean).join(" · ");
+    return {
+      id: player.id || `${team.id || "team"}-participant-${index}`,
+      kind: "player",
+      readOnly: true,
+      tone: positionTone[player.positionAbbr] || "mint",
+      name: player.name.trim(),
+      role: player.position || "",
+      number: player.shirtNumber ?? player.number ?? "",
+      rating: null,
+      age: player.age ?? null,
+      nationality: player.nationality || "",
+      club,
+      crestUrl,
+      clubAbbr: team.abbreviation || "",
+      status: "Participante da temporada",
+      traits: [],
+      stats: [],
+      photoUrl: photoAllowed ? player.photoUrl : null,
+      photoCredit: photoAllowed ? player.photoCredit : null,
+      photoSource: photoAllowed ? player.photoSource : null,
+      photoLicense: photoAllowed ? player.photoLicense : null,
+      detail: facts || "Registro de participante da temporada; sem escalação de rodada confirmada.",
+      availability: { type: "unknown" },
+    };
+  });
+}
+
 const FAVORITES_STORAGE_KEY = "campoElitePlayerCardFavorites:v1";
 function loadSavedFavorites() {
   try {
@@ -64,14 +63,27 @@ function persistFavorites(favorites) {
 }
 const heart = filled => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.8a5.4 5.4 0 0 0-7.6 0L12 6l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6l1.2 1.2L12 21l7.6-7.4 1.2-1.2a5.4 5.4 0 0 0 0-7.6Z" ${filled ? 'fill="currentColor"' : 'fill="none"'} stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
 
+function hasReusablePortrait(card) {
+  if (!safeHttpsUrl(card.photoUrl) || !safeHttpsUrl(card.photoSource) || !card.photoLicense || !card.photoCredit) return false;
+  const rightsNote = `${card.photoLicense} ${card.photoCredit}`.toLowerCase();
+  return !rightsNote.includes("direitos de personalidade") && !rightsNote.includes("rights of personality");
+}
+
 function renderPortrait(card) {
-  const photoUrl = card.photoUrl || card.imageUrl;
+  const photoUrl = hasReusablePortrait(card) ? card.photoUrl : "";
   return `<div class="afc-portrait" aria-hidden="true">
     <span class="afc-portrait__halo"></span><span class="afc-figure__head"></span><span class="afc-figure__body"></span>
     ${photoUrl ? `<img class="afc-portrait__photo" src="${escapeHTML(photoUrl)}" alt="" loading="lazy" decoding="async">` : ""}
     <span class="afc-portrait__number">${escapeHTML(card.number || "")}</span>
     <span class="afc-portrait__initials">${escapeHTML(card.nationality || "")}</span>
   </div>`;
+}
+
+function renderClubBadge(card) {
+  const crestUrl = safeHttpsUrl(card.crestUrl);
+  const abbreviation = card.clubAbbr || card.abbreviation || "";
+  if (!crestUrl && !abbreviation) return "";
+  return `<span class="afc-person-art__crest" aria-label="Escudo de ${escapeHTML(card.club || "clube")}">${crestUrl ? `<img class="afc-crest-image" src="${escapeHTML(crestUrl)}" alt="Escudo de ${escapeHTML(card.club || "clube")}" loading="lazy" decoding="async">` : ""}<b data-crest-fallback ${crestUrl ? "hidden" : ""}>${escapeHTML(abbreviation)}</b></span>`;
 }
 
 function renderAvailability(card) {
@@ -108,7 +120,7 @@ function renderCard(card, favorites) {
   const kind = KIND_LABELS[card.kind] ? card.kind : "player";
   const tone = TONES.has(card.tone) ? card.tone : "mint";
   const favorite = favorites.has(String(card.id));
-  const label = escapeHTML(card.name || "Novo card");
+  const label = escapeHTML(card.name);
   const traits = (card.traits || []).slice(0, 2).map(item => `<span class="afc-trait">${escapeHTML(item)}</span>`).join("");
   const commonTop = `<div class="afc-card__topline"><span class="afc-chip"><i></i>${escapeHTML(KIND_LABELS[kind])}</span><button class="afc-favorite ${favorite ? "is-active" : ""}" type="button" data-action="favorite" data-id="${escapeHTML(card.id)}" aria-label="${favorite ? "Remover dos" : "Adicionar aos"} favoritos: ${label}" aria-pressed="${favorite}">${heart(favorite)}</button></div>`;
   let body = "";
@@ -125,8 +137,9 @@ function renderCard(card, favorites) {
       ${renderBars(card.stats)}</div>`;
   } else {
     const isStaff = kind === "staff";
-    body = `<div class="afc-person-art">${renderPortrait(card)}<div class="afc-rating"><b>${escapeHTML(card.rating ?? "—")}</b><small>${isStaff ? "TÁT" : "GER"}</small></div><span class="afc-person-art__tag">${escapeHTML(card.status || "")}</span></div>
-      <div class="afc-player-copy"><div class="afc-person-title"><div><span class="afc-eyebrow">${card.crestUrl ? `<img class="afc-club-crest" src="${escapeHTML(card.crestUrl)}" alt="" loading="lazy" decoding="async">` : ""}${escapeHTML(card.club || "ELENCO")}${card.age ? ` · ${escapeHTML(card.age)} ANOS` : ""}</span><h3>${label}</h3><p>${escapeHTML(card.role || "")}</p></div></div>
+    const rating = card.rating !== null && card.rating !== undefined ? `<div class="afc-rating"><b>${escapeHTML(card.rating)}</b><small>${isStaff ? "TÁT" : "GER"}</small></div>` : "";
+    body = `<div class="afc-person-art">${renderPortrait(card)}${renderClubBadge(card)}${rating}<span class="afc-person-art__tag">${escapeHTML(card.status || "")}</span></div>
+      <div class="afc-player-copy"><div class="afc-person-title"><div><span class="afc-eyebrow">${escapeHTML(card.club || "ELENCO")}${card.age ? ` · ${escapeHTML(card.age)} ANOS` : ""}</span><h3>${label}</h3><p>${escapeHTML(card.role || "")}</p></div></div>
       ${renderAvailability(card)}${renderBars(card.stats)}<div class="afc-traits">${traits}</div></div>`;
   }
 
@@ -139,8 +152,8 @@ function renderCard(card, favorites) {
 
 function renderShell(options) {
   return `<section class="afc-board" aria-label="Cards de gestão de futebol">
-    <header class="afc-board__header"><div><span class="afc-kicker"><i></i> CENTRO DE GESTÃO</span><h2>${escapeHTML(options.title || "Elenco de elite")}</h2><p>${escapeHTML(options.subtitle || "Seu próximo capítulo começa no campo.")}</p></div>
-      ${options.hideBudget ? "" : `<div class="afc-budget"><span>ORÇAMENTO DISPONÍVEL</span><strong>${escapeHTML(options.budget || "R$ 184 mi")}</strong><small><i></i> Janela de transferências aberta</small></div>`}</header>
+    <header class="afc-board__header"><div><span class="afc-kicker"><i></i> CENTRO DE GESTÃO</span><h2>${escapeHTML(options.title || "Elenco")}</h2><p>${escapeHTML(options.subtitle || "Dados recebidos do estado do jogo.")}</p>${options.scopeNote ? `<p class="afc-board__scope" role="note">${escapeHTML(options.scopeNote)}</p>` : ""}</div>
+      ${options.hideBudget || !options.budget ? "" : `<div class="afc-budget"><span>ORÇAMENTO DISPONÍVEL</span><strong>${escapeHTML(options.budget)}</strong><small><i></i> Janela de transferências aberta</small></div>`}</header>
     <div class="afc-summary" aria-label="Resumo do clube"><div><span class="afc-summary__icon">01</span><span><b class="afc-summary__number" data-summary="squad">—</b><small>JOGADORES</small></span></div><div><span class="afc-summary__icon">02</span><span><b class="afc-summary__number" data-summary="rating">—</b><small>${escapeHTML(options.ratingLabel || "GER MÉDIO")}</small></span></div><div><span class="afc-summary__icon">03</span><span><b class="afc-summary__number" data-summary="favorites">0</b><small>FAVORITOS</small></span></div><div class="afc-season"><span>${escapeHTML(options.seasonLabel || "ÉPOCA 2026 / 27")}</span><b>${escapeHTML(options.summaryText || "LIGA NACIONAL · 3º")}</b></div></div>
     <div class="afc-toolbar"><div class="afc-tabs" role="group" aria-label="Filtrar cards">${FILTERS.map(([value, label], index) => `<button class="afc-tab ${index === 0 ? "is-active" : ""}" type="button" data-filter="${value}" aria-pressed="${index === 0}">${label}<span data-tab-count="${value}"></span></button>`).join("")}</div>
       <label class="afc-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><input type="search" data-search placeholder="Buscar no elenco..." aria-label="Buscar cards"></label></div>
@@ -152,16 +165,42 @@ function renderShell(options) {
   </section>`;
 }
 
+/**
+ * Props: `cards` (cards já normalizados do estado) ou `team` (um clube selecionado com
+ * `name`, `shortName?`, `abbreviation?`, `crestUrl?`, `leagueLabel?` e `roster[]`).
+ * Itens de roster: `id?`, `name`, `position?`, `positionAbbr?`, `shirtNumber?`, `age?`,
+ * `nationality?`, e retrato opcional com `photoUrl`, `photoSource`, `photoLicense` e
+ * `photoCredit` explícitos. Opções de apresentação: `title`, `subtitle`, `scopeNote`,
+ * `budget`, `hideBudget`, `search`, `onAction`, `seasonLabel`, `summaryText`, `ratingLabel`.
+ * Nomes ausentes são omitidos; retratos sem fonte, licença e crédito seguros não aparecem.
+ */
 export function mountFootballCards(target, options = {}) {
   const root = typeof target === "string" ? document.querySelector(target) : target;
   if (!root) throw new Error(`Container de cards não encontrado: ${String(target)}`);
 
-  let cards = Array.isArray(options.cards) ? [...options.cards] : [...DEFAULT_CARDS];
+  const team = options.team && typeof options.team === "object" ? options.team : null;
+  const initialCards = Array.isArray(options.cards) ? options.cards : team ? teamRosterToCards(team) : DEFAULT_CARDS;
+  let cards = initialCards.filter(card => card && typeof card.name === "string" && card.name.trim());
+  const teamName = team?.shortName || team?.name || "";
+  const autoScopeNote = Boolean(team || (cards.length && cards.every(card => card.readOnly)));
+  const scopeNote = options.scopeNote || (autoScopeNote
+    ? "Dados de participantes da temporada; não representam convocação oficial nem escalação confirmada da rodada."
+    : "");
+  const shellOptions = {
+    ...options,
+    title: options.title || (teamName ? `Participantes — ${teamName}` : "Elenco"),
+    subtitle: options.subtitle || (team ? [team.leagueLabel, team.season ? `Temporada ${team.season}` : "registros da temporada"].filter(Boolean).join(" · ") : "Dados recebidos do estado do jogo."),
+    scopeNote,
+    hideBudget: options.hideBudget ?? Boolean(team),
+    ratingLabel: options.ratingLabel || (team ? "AVALIAÇÃO" : undefined),
+    seasonLabel: options.seasonLabel || (team ? team.leagueLabel || "TEMPORADA" : undefined),
+    summaryText: options.summaryText || (team ? `${cards.length} registros` : undefined),
+  };
   const favorites = new Set(loadSavedFavorites());
   let activeFilter = "all";
   let searchTerm = String(options.search ?? "");
   let toastTimer;
-  root.innerHTML = renderShell(options);
+  root.innerHTML = renderShell(shellOptions);
 
   const grid = root.querySelector("[data-grid]");
   const search = root.querySelector("[data-search]");
@@ -183,8 +222,12 @@ export function mountFootballCards(target, options = {}) {
       return matchesFilter && (!normalized || haystack.includes(normalized));
     });
     grid.innerHTML = visible.map(card => renderCard(card, favorites)).join("");
-    root.querySelectorAll(".afc-portrait__photo, .afc-club-crest").forEach(image => {
-      const hideIfBroken = () => image.remove();
+    root.querySelectorAll(".afc-portrait__photo, .afc-crest-image").forEach(image => {
+      const hideIfBroken = () => {
+        const fallback = image.parentElement?.querySelector("[data-crest-fallback]");
+        image.remove();
+        if (fallback) fallback.hidden = false;
+      };
       image.addEventListener("error", hideIfBroken, { once: true });
       if (image.complete && image.naturalWidth === 0) hideIfBroken();
     });
@@ -200,7 +243,7 @@ export function mountFootballCards(target, options = {}) {
       button.setAttribute("aria-pressed", String(filter === activeFilter));
     });
     root.querySelector('[data-summary="squad"]').textContent = String(cards.filter(card => card.kind === "player").length).padStart(2, "0");
-    const ratings = cards.filter(card => card.kind === "player" && Number.isFinite(Number(card.rating))).map(card => Number(card.rating));
+    const ratings = cards.filter(card => card.kind === "player" && card.rating !== null && card.rating !== undefined && card.rating !== "" && Number.isFinite(Number(card.rating))).map(card => Number(card.rating));
     root.querySelector('[data-summary="rating"]').textContent = ratings.length ? String(Math.round(ratings.reduce((sum, value) => sum + value, 0) / ratings.length)) : "—";
     root.querySelector('[data-summary="favorites"]').textContent = String(favorites.size).padStart(2, "0");
   }
@@ -222,9 +265,10 @@ export function mountFootballCards(target, options = {}) {
 
   function openDetails(card) {
     const metrics = (card.stats || []).map(stat => `<div class="afc-detail-stat"><b>${escapeHTML(stat.value)}</b><span>${escapeHTML(stat.label)}</span></div>`).join("");
-    const photoSource = String(card.photoSource || "");
-    const photoCredit = photoSource.startsWith("https://") ? `<p class="afc-modal__credit">Fonte da foto: <a href="${escapeHTML(photoSource)}" target="_blank" rel="noopener noreferrer">${escapeHTML(card.photoCredit || (photoSource.includes("commons.wikimedia.org") ? "Wikimedia Commons" : "página consultada"))}</a></p>` : "";
-    modalContent.innerHTML = `<span class="afc-kicker"><i></i> ${escapeHTML(KIND_LABELS[card.kind] || "Card")}</span><h2>${escapeHTML(card.name || "Detalhes")}</h2><p class="afc-modal__role">${escapeHTML(card.role || "")}${card.club ? ` · ${escapeHTML(card.club)}` : ""}</p><p class="afc-modal__description">${escapeHTML(card.detail || "Mais informações deste card serão conectadas ao jogo.")}</p><div class="afc-detail-stats">${metrics}</div>${photoCredit}<button class="afc-modal__action" type="button" data-action="${ACTION_NAMES[card.kind] || "open-profile"}" data-id="${escapeHTML(card.id)}">${escapeHTML(ACTION_LABELS[card.kind] || "Abrir") } <span>↗</span></button>`;
+    const photoSource = safeHttpsUrl(card.photoSource);
+    const photoCredit = hasReusablePortrait(card) ? `<p class="afc-modal__credit">Foto: ${escapeHTML(card.photoCredit)} · Licença: ${escapeHTML(card.photoLicense)} · <a href="${escapeHTML(photoSource)}" target="_blank" rel="noopener noreferrer">fonte</a></p>` : "";
+    const action = card.readOnly ? "" : `<button class="afc-modal__action" type="button" data-action="${ACTION_NAMES[card.kind] || "open-profile"}" data-id="${escapeHTML(card.id)}">${escapeHTML(ACTION_LABELS[card.kind] || "Abrir")} <span>↗</span></button>`;
+    modalContent.innerHTML = `<span class="afc-kicker"><i></i> ${escapeHTML(KIND_LABELS[card.kind] || "Card")}</span><h2>${escapeHTML(card.name || "Detalhes")}</h2><p class="afc-modal__role">${escapeHTML(card.role || "")}${card.club ? ` · ${escapeHTML(card.club)}` : ""}</p><p class="afc-modal__description">${escapeHTML(card.detail || "Mais informações deste card serão conectadas ao jogo.")}</p><div class="afc-detail-stats">${metrics}</div>${photoCredit}${action}`;
     dialog.showModal();
   }
 
@@ -290,7 +334,7 @@ export function mountFootballCards(target, options = {}) {
   return {
     setCards(nextCards) {
       if (!Array.isArray(nextCards)) throw new TypeError("setCards espera um array de cards.");
-      cards = [...nextCards];
+      cards = nextCards.filter(card => card && typeof card.name === "string" && card.name.trim());
       paint();
     },
     getCards() { return [...cards]; },

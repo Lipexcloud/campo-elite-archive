@@ -31,6 +31,7 @@
 .afc-kicker i { width: 7px; height: 7px; border-radius: 50%; background: var(--afc-green); box-shadow: 0 0 13px rgba(201, 250, 104, .85); }
 .afc-board__header h2 { margin: 12px 0 4px; color: var(--afc-text); font-size: clamp(27px, 3vw, 38px); font-weight: 770; line-height: 1.07; letter-spacing: -.045em; }
 .afc-board__header p { margin: 0; color: var(--afc-muted); font-size: 13px; }
+.afc-board__header .afc-board__scope { max-width: 680px; margin-top: 9px; padding-left: 10px; border-left: 2px solid rgba(201, 250, 104, .42); color: #aab9ae; font-size: 10px; line-height: 1.5; }
 .afc-budget { display: flex; flex-direction: column; align-items: flex-end; min-width: 205px; padding: 14px 16px; border: 1px solid rgba(201, 250, 104, .14); border-radius: 14px; background: rgba(201, 250, 104, .045); }
 .afc-budget > span { color: #9cac9d; font-size: 9px; font-weight: 800; letter-spacing: .14em; }
 .afc-budget strong { margin: 4px 0 2px; color: var(--afc-green); font-size: 25px; line-height: 1.12; letter-spacing: -.035em; }
@@ -99,6 +100,11 @@
 .afc-figure__head::after { position: absolute; top: 15px; left: 5px; width: 4px; height: 3px; border-radius: 50%; background: rgba(31, 29, 27, .75); box-shadow: 18px 0 rgba(31, 29, 27, .75), 9px 7px 0 -1px rgba(105, 51, 46, .7); content: ""; }
 .afc-figure__body { position: absolute; top: 66px; left: 50%; width: 91px; height: 112px; border: 1px solid rgba(var(--tone-rgb), .36); border-radius: 42px 42px 5px 5px; background: linear-gradient(105deg, rgba(var(--tone-rgb), .75), rgba(var(--tone-rgb), .24) 47%, rgba(var(--tone-rgb), .6)), repeating-linear-gradient(90deg, transparent 0 13px, rgba(255,255,255,.07) 14px 15px); box-shadow: inset 0 12px 18px rgba(255, 255, 255, .08), 0 -4px 22px rgba(var(--tone-rgb), .1); transform: translateX(-50%); }
 .afc-figure__body::before { position: absolute; top: -4px; left: 50%; width: 15px; height: 32px; border-right: 1px solid rgba(255,255,255,.28); border-bottom: 1px solid rgba(255,255,255,.28); border-left: 1px solid rgba(255,255,255,.28); background: rgba(19, 31, 29, .35); clip-path: polygon(0 0,100% 0,50% 100%); content: ""; transform: translateX(-50%); }
+.afc-portrait__photo { position: absolute; z-index: 2; top: 8px; left: 50%; width: 100px; height: 142px; border: 1px solid rgba(255,255,255,.16); border-radius: 48px 48px 8px 8px; object-fit: cover; object-position: top center; transform: translateX(-50%); }
+.afc-person-art__crest { position: absolute; z-index: 3; top: 9px; left: 10px; display: grid; width: 38px; height: 38px; place-items: center; overflow: hidden; border: 1px solid rgba(241,248,235,.18); border-radius: 11px; background: rgba(12,18,18,.82); box-shadow: 0 5px 15px rgba(0,0,0,.26); }
+.afc-person-art__crest img { display: block; width: 100%; height: 100%; padding: 4px; object-fit: contain; }
+.afc-person-art__crest b { color: var(--tone); font-size: 10px; font-weight: 900; letter-spacing: .04em; }
+.afc-person-art__crest b[hidden] { display: none; }
 .afc-portrait__number { position: absolute; top: 105px; left: 50%; color: rgba(255, 255, 255, .82); font-size: 23px; font-weight: 900; letter-spacing: -.06em; text-shadow: 0 2px 10px rgba(0,0,0,.55); transform: translateX(-50%); }
 .afc-portrait__initials { position: absolute; right: 13px; bottom: 9px; color: rgba(var(--tone-rgb), .72); font-size: 8px; font-weight: 850; letter-spacing: .14em; }
 .afc-rating { position: absolute; top: 7px; right: 8px; display: flex; min-width: 43px; flex-direction: column; align-items: center; padding: 5px 6px 4px; border: 1px solid rgba(var(--tone-rgb), .24); border-radius: 8px; background: rgba(12, 18, 18, .76); box-shadow: 0 5px 14px rgba(0,0,0,.2); backdrop-filter: blur(8px); }
@@ -253,8 +259,13 @@
   .afc-card__topline { min-height: 26px; }
   .afc-chip { padding: 4px 7px; font-size: 7px; }
   .afc-favorite { width: 32px; height: 32px; }
+  .afc-board__header .afc-board__scope { max-width: 620px; margin-top: 4px; font-size: 8px; }
   .afc-person-art { flex: 0 0 68px; min-height: 68px; height: 68px; margin: -1px -2px 3px; }
   .afc-portrait { top: -8px; bottom: -34px; transform: translateX(-50%) scale(.48); transform-origin: 50% 100%; }
+  .afc-portrait__photo { top: 17px; width: 100px; height: 142px; }
+  .afc-person-art__crest { top: 5px; left: 6px; width: 29px; height: 29px; border-radius: 8px; }
+  .afc-person-art__crest img { padding: 3px; }
+  .afc-person-art__crest b { font-size: 8px; }
   .afc-person-art__tag { bottom: 5px; left: 6px; padding: 3px 5px; font-size: 7px; }
   .afc-rating { top: 4px; right: 5px; min-width: 35px; padding: 4px 5px 3px; }
   .afc-rating b { font-size: 15px; }

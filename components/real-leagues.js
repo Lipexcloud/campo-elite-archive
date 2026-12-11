@@ -55,6 +55,7 @@ export function realLeaguesPage(state) {
       <div class="real-selected-head"><span class="real-selected-head__crest">${selected.crestUrl ? `<img src="${escapeHTML(selected.crestUrl)}" alt="" loading="lazy" decoding="async">` : ""}<span>${escapeHTML(selected.abbreviation || "CLB")}</span></span><span><strong>${escapeHTML(selected.name)}</strong><small>${escapeHTML(selected.leagueLabel)} · Brasileirão 2026 · ${selected.roster.length} ${participationList ? "registros de participação" : "registros da fonte"} · ${photoCount} retratos com licença e crédito verificados</small></span></div>
       <p class="real-data-scope">${escapeHTML(sourceNote)}</p>
       <div id="real-team-cards"></div>
+      <div class="real-career-cta"><button class="btn btn-primary" type="button" data-action="start-real-season">Começar temporada com ${escapeHTML(selected.shortName || selected.name)} ↗</button></div>
     </section>` : `<div class="panel real-selected real-empty-selection"><strong>Selecione um clube para ver os jogadores.</strong><small>Os nomes e escudos são exibidos conforme as fontes documentadas da temporada.</small></div>`}
     <p class="real-source-note">Fontes: ${sourceLinks}. Nomes, escudos e registros permanecem separados do save do Atlético Aurora. ${selected ? escapeHTML(sourceNote) : "Fotos só são exibidas quando a licença de reutilização e o crédito estão documentados."}</p>
   </section>`;
@@ -64,38 +65,14 @@ export function mountRealRoster(target, state) {
   const selected = rosterData.teams.find(team => team.league === state.realLeague && team.id === String(state.realTeamId));
   if (!selected) return null;
   const participationList = isParticipationList(selected);
-  const cards = selected.roster.map((player, index) => {
-    const facts = [player.position, player.age ? `${player.age} anos` : "", player.shirtNumber ? `camisa ${player.shirtNumber}` : "", player.nationality ? `nacionalidade ${player.nationality}` : ""].filter(Boolean).join(" · ");
-    const tone = player.positionAbbr === "G" ? "blue" : player.positionAbbr === "D" ? "mint" : player.positionAbbr === "M" ? "violet" : "gold";
-    const licensedPhoto = hasVerifiedPortrait(player) ? player.photoUrl : null;
-    return {
-      id: player.id || `${selected.id}-player-${index}`,
-      kind: "player",
-      readOnly: true,
-      tone,
-      name: player.name,
-      role: player.position,
-      number: player.shirtNumber || "",
-      rating: null,
-      age: player.age,
-      nationality: player.nationality,
-      club: selected.name,
-      crestUrl: selected.crestUrl,
-      clubAbbr: selected.abbreviation,
-      status: participationList ? "Atuou durante 2026 · não é elenco simultâneo" : "Registro do elenco consultado · recorte varia por clube",
-      traits: [],
-      stats: [],
-      photoUrl: licensedPhoto,
-      photoCredit: licensedPhoto ? player.photoCredit : null,
-      photoSource: licensedPhoto ? player.photoSource : null,
-      detail: facts || (participationList ? "Atleta listado entre os que atuaram pelo profissional ao longo da temporada 2026." : "Registro proveniente da lista do clube; consulte a fonte e o recorte antes de tratar como elenco simultâneo."),
-      availability: { type: "unknown" },
-    };
-  });
+  const subtitle = participationList
+    ? `${selected.leagueLabel} · participação ao longo de 2026; não equivale a um plantel simultâneo.`
+    : `${selected.leagueLabel} · registros de fontes por clube, com recorte e cobertura variáveis.`;
   return mountFootballCards(target, {
+    team: selected,
     title: `Elenco — ${selected.name}`,
-    subtitle: participationList ? `${selected.leagueLabel} · participação ao longo de 2026; não equivale a um plantel simultâneo.` : `${selected.leagueLabel} · registros de fontes por clube, com recorte e cobertura variáveis.`,
-    cards,
+    subtitle,
+    scopeNote: sourceNoteFor(selected),
     search: state.realSearch || "",
     hideBudget: true,
     ratingLabel: "AVALIAÇÃO",
