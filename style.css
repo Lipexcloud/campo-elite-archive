@@ -174,3 +174,9 @@ body:has(.rsm-page.is-live){overflow:hidden}
 .rsm-page.is-live>.rsm-header{display:none}
 .rsm-page.is-live .lmr-sub-modal{max-height:min(88dvh,calc(100% - 20px))}
 .lmr-shell .lmr-sub-modal{max-height:min(88dvh,calc(100% - 20px))}
+
+/* O conteúdo ocupa o espaço restante sem acrescentar 1–2 px ao documento. */
+@media (orientation:landscape) and (min-width:600px) and (max-height:520px){
+  .main-column{display:flex;flex-direction:column;min-height:100vh}
+  .page-content{flex:1 0 auto;min-height:0}
+}
